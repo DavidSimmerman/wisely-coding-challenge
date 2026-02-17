@@ -1,0 +1,27 @@
+{% extends "basketball_stats/base.html" %} {% load stats_filters %} {% block content %}
+<div class="container mt-4">
+	<div class="d-flex justify-content-between align-items-center">
+		<div>
+			<h1>
+				<span style="color: {{ team.hex_color1 }}; -webkit-text-stroke: 1px {{ team.hex_color2 }}; font-weight: bold;">
+					{{ team|team_display_name }}
+				</span>
+			</h1>
+			<p class="text-muted mb-0"><a href="{% url 'conference_teams_list' division gender_slug team.conference_id %}" class="text-muted">{{ team.conference_long_name }} ({{ team.conference_short_name }})</a></p>
+		</div>
+		<div class="text-end">
+			<a href="{% url 'teams_list' division gender_slug %}" class="btn btn-outline-secondary btn-sm">Back to Teams</a>
+			<div class="text-muted mt-1">Division {{ division }} &middot; {{ gender }}</div>
+		</div>
+	</div>
+	<hr />
+	<h3>Player Stats</h3>
+	{% include "basketball_stats/player_stats_table.html" %}
+</div>
+<script>
+	window.playerStats = {{ players_json|safe }};
+	window.teamStats = {{ team_stats_json|safe }};
+	console.log('Player Stats:', window.playerStats);
+	console.log('Team Stats:', window.teamStats);
+</script>
+{% endblock %}

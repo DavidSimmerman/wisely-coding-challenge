@@ -1,0 +1,51 @@
+{% extends "basketball_stats/base.html" %} {% load stats_filters %} {% block content %}
+<div class="container mt-4">
+	<div class="d-flex justify-content-between align-items-center">
+		<h1><a href="{% url 'conferences_list' division gender_slug %}" class="text-body text-decoration-none">Conferences</a></h1>
+		<span class="text-muted">Division {{ division }} &middot; {{ gender }}</span>
+	</div>
+	<style>
+		.accordion-button {
+			background-color: #212529;
+			color: #fff;
+		}
+		.accordion-button:not(.collapsed) {
+			background-color: #212529;
+			color: #fff;
+		}
+		.accordion-button::after {
+			filter: invert(1);
+		}
+	</style>
+	<div class="accordion mt-3" id="conferencesAccordion">
+		{% for conf_name, teams in conferences.items %}
+		<div class="accordion-item">
+			<h2 class="accordion-header">
+				<button class="accordion-button {% if conferences|length != 1 %}collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#conf-{{ forloop.counter }}">
+					{{ conf_name }}
+				</button>
+			</h2>
+			<div id="conf-{{ forloop.counter }}" class="accordion-collapse collapse {% if conferences|length == 1 %}show{% endif %}" data-bs-parent="#conferencesAccordion">
+				<div class="accordion-body p-0">
+					<table class="table table-striped table-hover mb-0">
+						<tbody>
+							{% for team in teams %}
+							<tr>
+								<td>
+									<a href="{% url 'team_detail' division gender_slug team.team_id %}" class="text-decoration-none" style="color: {{ team.hex_color1 }}; -webkit-text-stroke: 1px {{ team.hex_color2 }}; font-weight: bold;">
+										{{ team|team_display_name }}
+									</a>
+								</td>
+							</tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+		{% empty %}
+		<p>No conferences found.</p>
+		{% endfor %}
+	</div>
+</div>
+{% endblock %}

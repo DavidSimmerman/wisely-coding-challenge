@@ -1,0 +1,22 @@
+{% extends "basketball_stats/base.html" %} {% block content %}
+<div class="container mt-4">
+	<h1>Basketball Stats</h1>
+	{% for div_id, div_name in divisions %}
+	<h3 class="mt-4">{{ div_name }}</h3>
+	<div class="row">
+		{% for gender_slug, gender_label in genders %}
+		<div class="col-md-6 mb-3">
+			<div class="card">
+				<div class="card-body">
+					<h5 class="card-title">{{ gender_label }}</h5>
+					<a href="{% url 'teams_list' div_id gender_slug %}" class="btn btn-primary btn-sm me-2">Teams</a>
+					<a href="{% url 'players_list' div_id gender_slug %}" class="btn btn-primary btn-sm me-2">Players</a>
+					<a href="{% url 'conferences_list' div_id gender_slug %}" class="btn btn-primary btn-sm">Conferences</a>
+				</div>
+			</div>
+		</div>
+		{% endfor %}
+	</div>
+	{% endfor %}
+</div>
+{% endblock %}

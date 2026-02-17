@@ -1,0 +1,264 @@
+{% extends "basketball_stats/base.html" %} {% load stats_filters %} {% block content %}
+<div class="container-fluid mt-4 mb-5 px-4">
+	<div class="d-flex justify-content-between align-items-center">
+		<h1>Players</h1>
+		<span class="text-muted">Division {{ division }} &middot; {{ gender }}</span>
+	</div>
+	<input
+		type="text"
+		id="playerSearch"
+		class="form-control mb-3"
+		placeholder="Search players or teams..."
+	/>
+	<div class="table-responsive">
+		<table class="table table-striped table-hover table-sm sortable-table">
+			<thead class="table-dark">
+				<tr>
+					<th class="text-center">#</th>
+					<th data-col="1" data-type="str">Name</th>
+					<th data-col="2" data-type="str" class="text-center">Pos</th>
+					<th data-col="3" data-type="str" class="text-center">Yr</th>
+					<th data-col="4" data-type="num" class="text-center">GP</th>
+					<th data-col="5" data-type="num" class="text-center">MPG</th>
+					<th data-col="6" data-type="num" class="text-center sort-desc">PPG</th>
+					<th data-col="7" data-type="num" class="text-center">RPG</th>
+					<th data-col="8" data-type="num" class="text-center">APG</th>
+					<th data-col="9" data-type="num" class="text-center">SPG</th>
+					<th data-col="10" data-type="num" class="text-center">BPG</th>
+					<th data-col="11" data-type="num" class="text-center">TPG</th>
+					<th data-col="12" data-type="num" class="text-center">FG%</th>
+					<th data-col="13" data-type="num" class="text-center">FT%</th>
+					<th data-col="14" data-type="num" class="text-center">3P%</th>
+				</tr>
+			</thead>
+			<tbody id="playersBody">
+				{% for row in player_rows %}
+				<tr
+					data-player-name="{{ row.player.full_name }}"
+					data-team-name="{{ row.team_display }}"
+				>
+					<td class="text-center rank"></td>
+					<td style="white-space: nowrap;"
+						><a
+							href="{% url 'team_detail' division gender_slug row.player.team_id %}"
+							class="text-decoration-none text-body fw-bold"
+							title="{{ row.team_display }}"
+							><span
+								class="team-dot"
+								style="background: linear-gradient(135deg, {{ row.hex_color1 }} 50%, {{ row.hex_color2 }} 50%);"
+							></span>{{ row.player.full_name }}</a
+						></td
+					>
+					<td class="text-center">{{ row.player.position }}</td>
+					<td class="text-center" style="white-space: nowrap;">{{ row.player.class_yr }}</td>
+					<td class="text-center">{% if row.player.gp is not None %}{{ row.player.gp }}{% else %}—{% endif %}</td>
+					<td class="text-center">{% if row.player.mins_pg is not None %}{{ row.player.mins_pg|floatformat:1 }}{% else %}—{% endif %}</td>
+					<td class="text-center">{% if row.player.pts_scored_pg is not None %}{{ row.player.pts_scored_pg|floatformat:1 }}{% else %}—{% endif %}</td>
+					<td class="text-center">{% if row.player.reb_pg is not None %}{{ row.player.reb_pg|floatformat:1 }}{% else %}—{% endif %}</td>
+					<td class="text-center">{% if row.player.ast_pg is not None %}{{ row.player.ast_pg|floatformat:1 }}{% else %}—{% endif %}</td>
+					<td class="text-center">{% if row.player.stl_pg is not None %}{{ row.player.stl_pg|floatformat:1 }}{% else %}—{% endif %}</td>
+					<td class="text-center">{% if row.player.blk_pg is not None %}{{ row.player.blk_pg|floatformat:1 }}{% else %}—{% endif %}</td>
+					<td class="text-center">{% if row.player.tov_pg is not None %}{{ row.player.tov_pg|floatformat:1 }}{% else %}—{% endif %}</td>
+					<td class="text-center">{{ row.player.fg_pct|pct }}</td>
+					<td class="text-center">{{ row.player.ft_pct|pct }}</td>
+					<td class="text-center">{{ row.player.fg3_pct|pct }}</td>
+				</tr>
+				{% empty %}
+				<tr>
+					<td colspan="15" class="text-center">No players found.</td>
+				</tr>
+				{% endfor %}
+			</tbody>
+		</table>
+	</div>
+	<nav id="paginationNav" class="d-flex justify-content-between align-items-center mt-3">
+		<span id="pageInfo" class="text-muted"></span>
+		<div class="d-flex align-items-center gap-1">
+			<button id="prevPage" class="btn btn-sm btn-outline-secondary">Prev</button>
+			<span id="pageNumbers" class="d-flex gap-1"></span>
+			<button id="nextPage" class="btn btn-sm btn-outline-secondary">Next</button>
+		</div>
+	</nav>
+</div>
+<style>
+	.team-dot {
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		margin-right: 6px;
+		vertical-align: middle;
+		border: 1px solid rgba(0, 0, 0, 0.15);
+	}
+	.sortable-table th[data-col] {
+		cursor: pointer;
+		user-select: none;
+	}
+	.sortable-table th[data-col]:hover {
+		opacity: 0.8;
+	}
+	.sortable-table th.sort-asc::after {
+		content: " ▲";
+	}
+	.sortable-table th.sort-desc::after {
+		content: " ▼";
+	}
+</style>
+<script>
+	const PAGE_SIZE = 50;
+	let currentPage = 1;
+	// Set of row indices hidden by search (null = no filter active)
+	let searchHidden = null;
+
+	const tbody = document.getElementById('playersBody');
+	const allRows = Array.from(tbody.querySelectorAll('tr[data-player-name]'));
+	const prevBtn = document.getElementById('prevPage');
+	const nextBtn = document.getElementById('nextPage');
+	const pageInfo = document.getElementById('pageInfo');
+	const pageNumbers = document.getElementById('pageNumbers');
+
+	// Returns rows in current DOM order that pass the search filter
+	function getVisibleRows() {
+		const domRows = Array.from(tbody.querySelectorAll('tr[data-player-name]'));
+		if (!searchHidden) return domRows;
+		return domRows.filter(row => !searchHidden.has(row));
+	}
+
+	function paginate() {
+		const visible = getVisibleRows();
+		const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+		if (currentPage > totalPages) currentPage = totalPages;
+		const start = (currentPage - 1) * PAGE_SIZE;
+		const end = start + PAGE_SIZE;
+		const pageSet = new Set(visible.slice(start, end));
+
+		// Hide/show all data rows
+		const domRows = Array.from(tbody.querySelectorAll('tr[data-player-name]'));
+		let rank = start + 1;
+		domRows.forEach(row => {
+			if (pageSet.has(row)) {
+				row.style.display = '';
+				row.querySelector('.rank').textContent = rank++;
+			} else {
+				row.style.display = 'none';
+				row.querySelector('.rank').textContent = '';
+			}
+		});
+
+		// Update controls
+		prevBtn.disabled = currentPage <= 1;
+		nextBtn.disabled = currentPage >= totalPages;
+		pageInfo.textContent = visible.length
+			? `Showing ${start + 1}–${Math.min(end, visible.length)} of ${visible.length}`
+			: 'No players found';
+
+		// Render page numbers: show window of pages around current
+		pageNumbers.innerHTML = '';
+		const maxButtons = 7;
+		let rangeStart = Math.max(1, currentPage - Math.floor(maxButtons / 2));
+		let rangeEnd = Math.min(totalPages, rangeStart + maxButtons - 1);
+		if (rangeEnd - rangeStart < maxButtons - 1) {
+			rangeStart = Math.max(1, rangeEnd - maxButtons + 1);
+		}
+		if (rangeStart > 1) {
+			pageNumbers.appendChild(makePageBtn(1));
+			if (rangeStart > 2) {
+				const ellipsis = document.createElement('span');
+				ellipsis.textContent = '…';
+				ellipsis.className = 'px-1 text-muted';
+				pageNumbers.appendChild(ellipsis);
+			}
+		}
+		for (let i = rangeStart; i <= rangeEnd; i++) {
+			pageNumbers.appendChild(makePageBtn(i));
+		}
+		if (rangeEnd < totalPages) {
+			if (rangeEnd < totalPages - 1) {
+				const ellipsis = document.createElement('span');
+				ellipsis.textContent = '…';
+				ellipsis.className = 'px-1 text-muted';
+				pageNumbers.appendChild(ellipsis);
+			}
+			pageNumbers.appendChild(makePageBtn(totalPages));
+		}
+	}
+
+	function makePageBtn(page) {
+		const btn = document.createElement('button');
+		btn.textContent = page;
+		btn.className = page === currentPage
+			? 'btn btn-sm btn-secondary'
+			: 'btn btn-sm btn-outline-secondary';
+		if (page !== currentPage) {
+			btn.addEventListener('click', function () { currentPage = page; paginate(); });
+		}
+		return btn;
+	}
+
+	prevBtn.addEventListener('click', function () { currentPage--; paginate(); });
+	nextBtn.addEventListener('click', function () { currentPage++; paginate(); });
+
+	// Sorting
+	document.querySelectorAll('.sortable-table').forEach(function (table) {
+		const headers = table.querySelectorAll('th[data-col]');
+
+		function sortTable(colIndex, type, desc) {
+			const rows = Array.from(tbody.querySelectorAll('tr[data-player-name]'));
+			rows.sort(function (a, b) {
+				const aText = a.cells[colIndex]?.textContent.trim() ?? '';
+				const bText = b.cells[colIndex]?.textContent.trim() ?? '';
+				if (aText === '—' && bText === '—') return 0;
+				if (aText === '—') return 1;
+				if (bText === '—') return -1;
+				if (type === 'num') {
+					return desc
+						? parseFloat(bText) - parseFloat(aText)
+						: parseFloat(aText) - parseFloat(bText);
+				}
+				return desc
+					? bText.localeCompare(aText)
+					: aText.localeCompare(bText);
+			});
+			rows.forEach(function (row) { tbody.appendChild(row); });
+			currentPage = 1;
+			paginate();
+		}
+
+		headers.forEach(function (th) {
+			th.addEventListener('click', function () {
+				const col = parseInt(th.dataset.col);
+				const type = th.dataset.type;
+				const wasDesc = th.classList.contains('sort-desc');
+				const wasAsc = th.classList.contains('sort-asc');
+				headers.forEach(function (h) { h.classList.remove('sort-asc', 'sort-desc'); });
+				const desc = wasAsc ? true : wasDesc ? false : true;
+				th.classList.add(desc ? 'sort-desc' : 'sort-asc');
+				sortTable(col, type, desc);
+			});
+		});
+
+		// Sort by PPG descending on load
+		const ppgHeader = table.querySelector('th.sort-desc');
+		if (ppgHeader) {
+			const col = parseInt(ppgHeader.dataset.col);
+			sortTable(col, ppgHeader.dataset.type, true);
+		}
+	});
+
+	// Simple substring search
+	const searchInput = document.getElementById('playerSearch');
+	searchInput.addEventListener('input', function () {
+		const query = this.value.trim().toLowerCase();
+		if (!query) {
+			searchHidden = null;
+		} else {
+			searchHidden = new Set(allRows.filter(row =>
+				!row.dataset.playerName.toLowerCase().includes(query) &&
+				!row.dataset.teamName.toLowerCase().includes(query)
+			));
+		}
+		currentPage = 1;
+		paginate();
+	});
+</script>
+{% endblock %}
